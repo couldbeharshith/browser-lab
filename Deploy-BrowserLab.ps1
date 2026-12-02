@@ -70,8 +70,16 @@ if (-not $TunnelOnly) {
     }
 }
 
-Invoke-Step "Open http://127.0.0.1:$LocalPort/ after Forwarding appears. Ctrl+C closes the tunnel." ssh ($sshOptions + @(
-    '-n', '-T', '-o', 'ExitOnForwardFailure=yes',
-    '-L', "127.0.0.1:${LocalPort}:127.0.0.1:8000", $remote,
-    'sudo -n k3s kubectl -n browser-demo port-forward --address 127.0.0.1 service/browser-demo-api 8000:8000'
+$serviceIp = Invoke-Step 'Look up the dashboard Service IP on EC2.' ssh ($sshOptions + @(
+    '-n', '-T', $remote,
+    'sudo -n k3s kubectl -n browser-demo get service browser-demo-api -o jsonpath={.spec.clusterIP}'
+))
+[ipaddress]$serviceAddress = $null
+if (-not [ipaddress]::TryParse($serviceIp, [ref]$serviceAddress)) {
+    throw 'The browser-demo-api Service has no valid ClusterIP.'
+}
+
+Invoke-Step "Forwarding over SSH. Open http://127.0.0.1:$LocalPort/ once SSH connects. Ctrl+C closes the tunnel." ssh ($sshOptions + @(
+    '-n', '-N', '-T', '-o', 'ExitOnForwardFailure=yes',
+    '-L', "127.0.0.1:${LocalPort}:[$serviceAddress]:8000", $remote
 ))
